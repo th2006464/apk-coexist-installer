@@ -12,7 +12,8 @@ public final class DemoActivity extends Activity {
         int launch = preferences.getInt("launch", 0) + 1;
         preferences.edit().putInt("launch", launch).apply();
         TextView view = new TextView(this);
-        view.setText("Launch " + launch + " | " + getPackageName());
+        int prefix = getResources().getIdentifier("launch_prefix", "string", getPackageName());
+        view.setText(getString(prefix) + " " + launch + " | " + getPackageName());
         setContentView(view);
     }
 }

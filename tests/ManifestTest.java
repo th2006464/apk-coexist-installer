@@ -28,6 +28,11 @@ public final class ManifestTest {
             File input = new File(args[1]);
             File output = new File(args[2]);
             CloneApk.build(input, output, output.getParentFile(), "Demo · 共存版", key, cert);
+            try (java.util.zip.ZipFile apk = new java.util.zip.ZipFile(output);
+                 java.io.InputStream stream = apk.getInputStream(apk.getEntry("resources.arsc"))) {
+                com.reandroid.arsc.chunk.TableBlock table = com.reandroid.arsc.chunk.TableBlock.load(stream);
+                check("org.example.demo.coexist", table.listPackages().iterator().next().getName());
+            }
         }
         System.out.println("Manifest and package tests passed");
     }

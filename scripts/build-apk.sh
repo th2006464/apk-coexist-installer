@@ -38,7 +38,8 @@ javac --release 8 -Xlint:-options -encoding UTF-8 -cp "$deps" -d "$stage/test" \
 javac --release 8 -Xlint:-options -encoding UTF-8 -cp "$platform" -d "$stage/fixture" tests/fixture/DemoActivity.java
 jar cf "$stage/fixture.jar" -C "$stage/fixture" .
 "$tools/d8" --min-api 26 --lib "$platform" --output "$stage/fixture-dex" "$stage/fixture.jar"
-"$tools/aapt2" link -I "$platform" --manifest tests/fixture/AndroidManifest.xml -o "$stage/demo.apk"
+"$tools/aapt2" compile --dir tests/fixture/res -o "$stage/demo-res.zip"
+"$tools/aapt2" link -I "$platform" --manifest tests/fixture/AndroidManifest.xml -o "$stage/demo.apk" "$stage/demo-res.zip"
 (cd "$stage/fixture-dex" && zip -q "$stage/demo.apk" classes.dex)
 keytool -genkeypair -keystore "$stage/test.p12" -storetype PKCS12 -storepass testing-only \
   -alias test -keyalg RSA -keysize 2048 -validity 30 -dname 'CN=APK Coexist Test'

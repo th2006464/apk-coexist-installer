@@ -2,6 +2,8 @@ package io.github.th2006464.coexist;
 
 import com.android.apksig.ApkSigner;
 import com.android.apksig.ApkVerifier;
+import com.reandroid.arsc.chunk.PackageBlock;
+import com.reandroid.arsc.chunk.TableBlock;
 import com.reandroid.arsc.chunk.xml.AndroidManifestBlock;
 import com.reandroid.arsc.chunk.xml.ResXmlAttribute;
 import com.reandroid.arsc.chunk.xml.ResXmlElement;
@@ -18,12 +20,14 @@ import java.util.HashSet;
 import java.util.Iterator;
 import java.util.Locale;
 import java.util.Set;
+import java.util.zip.CRC32;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
 
 final class CloneApk {
     private static final String ANDROID = "http://schemas.android.com/apk/res/android";
+    private static final String RESOURCES = "resources.arsc";
     private static final String MANIFEST = "AndroidManifest.xml";
     private static final long MAX_APK = 1024L * 1024 * 1024;
 
@@ -59,6 +63,7 @@ final class CloneApk {
             try (InputStream xml = source.getInputStream(manifestEntry)) {
                 manifest = AndroidManifestBlock.load(xml);
             }
+            String originalPackage = manifest.getPackageName();
             rewriteManifest(manifest, label);
             target.putNextEntry(new ZipEntry(MANIFEST));
             manifest.writeBytes(target);
@@ -73,6 +78,10 @@ final class CloneApk {
                 String name = original.getName();
                 if (!names.add(name)) throw new IOException("APK 含重复文件条目。");
                 if (original.isDirectory() || name.equals(MANIFEST) || isSignature(name)) continue;
+                if (RESOURCES.equals(name)) {
+                    writeResources(source, original, target, originalPackage, manifest.getPackageName());
+                    continue;
+                }
                 ZipEntry entry = new ZipEntry(name);
                 if (original.getMethod() == ZipEntry.STORED) {
                     entry.setMethod(ZipEntry.STORED);
@@ -93,6 +102,35 @@ final class CloneApk {
         }
     }
 
+    private static void writeResources(ZipFile source, ZipEntry entry, ZipOutputStream target,
+                                       String original, String clone) throws IOException {
+        if (entry.getSize() < 1 || entry.getSize() > 32 * 1024 * 1024) {
+            throw new IOException("资源表大小超出支持范围。");
+        }
+        TableBlock table;
+        try (InputStream stream = source.getInputStream(entry)) {
+            table = TableBlock.load(stream);
+        }
+        boolean renamed = false;
+        for (PackageBlock resources : table.listPackages()) {
+            if (original.equals(resources.getName())) {
+                resources.setName(clone);
+                renamed = true;
+            }
+        }
+        if (!renamed) throw new IOException("资源表中找不到原应用包名。");
+        byte[] bytes = table.getBytes();
+        CRC32 crc = new CRC32();
+        crc.update(bytes);
+        ZipEntry rewritten = new ZipEntry(RESOURCES);
+        rewritten.setMethod(ZipEntry.STORED);
+        rewritten.setSize(bytes.length);
+        rewritten.setCrc(crc.getValue());
+        target.putNextEntry(rewritten);
+        target.write(bytes);
+        target.closeEntry();
+    }
+
     private static boolean isSignature(String name) {
         String upper = name.toUpperCase(Locale.ROOT);
         if (upper.equals("STAMP-CERT-SHA256")) return true;
@@ -109,7 +147,7 @@ final class CloneApk {
         String original = manifest.getPackageName();
         if (root == null || app == null || original == null
                 || !original.matches("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+")
-                || original.length() > 215) {
+                || original.length() > 119) {
             throw new IOException("APK 包名或清单无效。");
         }
         if (manifest.isSplit() || root.hasAttribute(ANDROID, "isSplitRequired")

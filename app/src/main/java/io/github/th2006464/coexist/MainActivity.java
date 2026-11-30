@@ -2,6 +2,8 @@ package io.github.th2006464.coexist;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
+import android.content.ClipData;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
@@ -40,6 +42,7 @@ import java.util.Set;
 public final class MainActivity extends Activity {
     private static final int PICK = 1;
     private static final int SAVE = 2;
+    private static final int ALLOW_INSTALL = 3;
     private static final String KEY = "coexist-output";
     private static final String MIME = "application/vnd.android.package-archive";
     private static final int INK = 0xff16372f;
@@ -50,6 +53,7 @@ public final class MainActivity extends Activity {
     private Button apps;
     private Button files;
     private Button save;
+    private Button install;
     private TextView status;
     private ProgressBar progress;
 
@@ -57,7 +61,7 @@ public final class MainActivity extends Activity {
         super.onCreate(state);
         getWindow().setStatusBarColor(GREEN);
         getWindow().setNavigationBarColor(GREEN);
-        result = new File(getFilesDir(), "coexist.apk");
+        result = new File(getFilesDir(), InstallApkProvider.APK_FILE);
         suggestedName = getPreferences(MODE_PRIVATE).getString("filename", "共存版.apk");
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
@@ -82,7 +86,7 @@ public final class MainActivity extends Activity {
         files.setOnClickListener(v -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), PICK));
 
-        status = text(result.isFile() ? "可以再次保存 " + suggestedName : "支持完整的单体 APK。", 15, MUTED);
+        status = text(result.isFile() ? "已生成 " + suggestedName : "支持完整的单体 APK。", 15, MUTED);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         add(column, status, 24);
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
@@ -91,13 +95,40 @@ public final class MainActivity extends Activity {
         progress.setVisibility(View.GONE);
         add(column, progress, 10);
 
-        save = button("保存共存版 APK", true);
+        install = button("直接安装", true);
+        add(column, install, 12);
+        install.setEnabled(result.isFile());
+        install.setOnClickListener(v -> installResult(true));
+
+        save = button("保存共存版 APK", false);
         add(column, save, 12);
         save.setEnabled(result.isFile());
         save.setOnClickListener(v -> startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE).setType(MIME)
                 .putExtra(Intent.EXTRA_TITLE, suggestedName), SAVE));
         add(column, text("共存包使用本机生成的签名。依赖原签名、固定包名或拆分包的应用可能无法运行。", 14, MUTED), 22);
+    }
+
+    private void installResult(boolean canRequestPermission) {
+        if (!result.isFile()) return;
+        try {
+            if (!getPackageManager().canRequestPackageInstalls()) {
+                if (canRequestPermission) {
+                    startActivityForResult(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                            Uri.fromParts("package", getPackageName(), null)), ALLOW_INSTALL);
+                } else {
+                    status.setText("允许此来源安装应用后即可直接安装。也可以保存 APK。");
+                }
+                return;
+            }
+            Uri uri = InstallApkProvider.uri(getPackageName());
+            Intent intent = new Intent(Intent.ACTION_VIEW).setDataAndType(uri, MIME)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            intent.setClipData(ClipData.newRawUri("共存版 APK", uri));
+            startActivity(intent);
+        } catch (ActivityNotFoundException | SecurityException e) {
+            status.setText("无法打开系统安装界面，请保存 APK 后从文件管理器安装。");
+        }
     }
 
     private void showApps() {
@@ -132,6 +163,10 @@ public final class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int code, Intent data) {
         super.onActivityResult(request, code, data);
+        if (request == ALLOW_INSTALL) {
+            installResult(false);
+            return;
+        }
         if (code != RESULT_OK || data == null || data.getData() == null) return;
         Uri uri = data.getData();
         if (request == PICK) generate(null, uri, null);
@@ -239,6 +274,7 @@ public final class MainActivity extends Activity {
         apps.setEnabled(!active);
         files.setEnabled(!active);
         save.setEnabled(!active && result.isFile());
+        install.setEnabled(!active && result.isFile());
         progress.setVisibility(active ? View.VISIBLE : View.GONE);
     }
 

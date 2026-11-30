@@ -6,7 +6,7 @@
 
 1. 从 [GitHub Releases](https://github.com/th2006464/apk-coexist-installer/releases/latest) 下载并安装 `apk-coexist-installer.apk`。需要 Android 8.0 或更高版本。
 2. 打开工具，点击「选择已安装应用」或「从文件选择 APK」。
-3. 生成成功后，点击「保存共存版 APK」。在手机文件管理器中打开保存的文件，按 Android 系统提示安装。
+3. 生成成功后，点击「直接安装」并按 Android 系统提示确认。首次使用时，系统可能要求允许此来源安装应用。也可以点击「保存共存版 APK」导出文件。
 4. 在支持的应用中，原版和共存版拥有独立的应用数据。在共存版登录第二个账号即可。
 
 ## 兼容范围
